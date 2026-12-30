@@ -75,8 +75,8 @@ docker compose logs artex | grep "Setup token"
 
 > **On Docker Desktop for Windows or macOS**, add the Desktop overlay so agent isolation holds:
 > run the two build commands above, then start with
-> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d`. Without it the
-> `artex` container crash-loops on the isolation self-test. See
+> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d` (or set `COMPOSE_FILE=docker-compose.yml:docker-compose.desktop.yml` in `.env`). Without it the
+> `artex` container crash-loops on the isolation self-test or fails with missing secret keys. See
 > [Docker Desktop on Windows and macOS](#docker-desktop-on-windows-and-macos).
 
 > Multi-arch release images (`linux/amd64`, `linux/arm64`) are published to GitHub Container
@@ -579,8 +579,21 @@ docker compose -f docker-compose.ghcr.yml -f docker-compose.desktop.yml up -d
 
 Keep the same `-f` pair for every later `docker compose` command (`logs`, `up -d artex`, `down`,
 `cp`): `-f docker-compose.yml -f docker-compose.desktop.yml` for local builds, or
-`-f docker-compose.ghcr.yml -f docker-compose.desktop.yml` when running the prebuilt GHCR image. The
-named volumes persist across rebuilds, but `data` and `keys` are no longer directly browsable at the
+`-f docker-compose.ghcr.yml -f docker-compose.desktop.yml` when running the prebuilt GHCR image.
+
+To avoid passing `-f` flags on every invocation, configure `COMPOSE_FILE` in `.env`:
+
+```bash
+# For local builds:
+echo "COMPOSE_FILE=docker-compose.yml:docker-compose.desktop.yml" >> .env
+
+# Or for prebuilt GHCR images:
+echo "COMPOSE_FILE=docker-compose.ghcr.yml:docker-compose.desktop.yml" >> .env
+```
+
+This ensures plain `docker compose up -d` commands automatically layer the overlay. Omitting the overlay on subsequent runs causes the container to mount the empty host `./keys` directory instead of the named volume, resulting in startup failures (`the database holds encrypted secret(s) but no key is available`) and `ERR_EMPTY_RESPONSE` in the browser.
+
+The named volumes persist across rebuilds, but `data` and `keys` are no longer directly browsable at the
 project path — inspect or back them up with
 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data` (and
 the same for `/app/keys`, substituting `-f docker-compose.ghcr.yml` for GHCR). `/app/skills` is seeded
